@@ -383,7 +383,7 @@ function openSettings(){
   </div>
   <h3 class="sec">Sao lưu / khôi phục tiến độ</h3>
   <p class="small muted" style="margin:0 0 8px">Tạo mã sao lưu rồi lưu vào Ghi chú, Zalo hoặc email. Khi đổi máy hay lỡ xoá dữ liệu trình duyệt, dán mã vào đây để lấy lại tiến độ.</p>
-  <div class="btns"><button class="btn pri" id="bkMake">Tạo mã sao lưu</button><button class="btn" id="bkFile">Tải file sao lưu</button></div>
+  <div class="btns"><button class="btn pri" id="bkMake">Tạo mã sao lưu</button>${window.claude?'':'<button class="btn" id="bkFile">Tải file sao lưu</button>'}</div>
   <textarea id="bkTxt" rows="4" style="width:100%;margin-top:10px;font:14px/1.4 ui-monospace,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)" placeholder="Mã sao lưu sẽ hiện ở đây, hoặc dán mã cũ vào đây để khôi phục"></textarea>
   <div class="btns" style="margin-top:8px"><button class="btn" id="bkCopy">Sao chép mã</button><button class="btn" id="bkRestore">Khôi phục từ mã</button><label class="btn" style="cursor:pointer">Mở file sao lưu<input type="file" id="bkIn" accept=".txt,text/plain" hidden></label></div>
   <h3 class="sec">Tiến độ các cấp</h3>${LVS.map(x=>{const t=lvStats(x);return`<div class="lvrow"><b>${LN(x)}</b><div class="bar"><i style="width:${t.learned/t.total*100}%"></i></div><span class="muted">${t.learned}/${t.total}</span></div>`}).join('')}
@@ -404,7 +404,7 @@ function wireBackup(){
   const data=()=>({v:1,d:today(),srs:st.srs,nl:st.nl,set:st.set,lv:st.lv});
   $('#bkMake').onclick=async()=>{$('#bkTxt').value=await packB(data());$('#bkTxt').select();toast(`Đã tạo mã (${Object.keys(st.srs).length} từ). Bấm "Sao chép mã" rồi lưu lại.`)};
   $('#bkCopy').onclick=async()=>{if(!$('#bkTxt').value)$('#bkTxt').value=await packB(data());try{await navigator.clipboard.writeText($('#bkTxt').value);toast('Đã sao chép mã sao lưu')}catch(e){$('#bkTxt').select();toast('Hãy giữ ngón tay vào ô mã để sao chép')}};
-  $('#bkFile').onclick=async()=>{const code=await packB(data());const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([code],{type:'text/plain'}));a.download='HSK-sao-luu-'+new Date().toLocaleDateString('vi').replace(/\//g,'-')+'.txt';document.body.appendChild(a);a.click();a.remove();toast('Nếu không tải được, hãy dùng "Sao chép mã"')};
+  $('#bkFile')&&($('#bkFile').onclick=async()=>{const code=await packB(data());const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([code],{type:'text/plain'}));a.download='HSK-sao-luu-'+new Date().toLocaleDateString('vi').replace(/\//g,'-')+'.txt';document.body.appendChild(a);a.click();a.remove();toast('Nếu không tải được, hãy dùng "Sao chép mã"')});
   const restore=async code=>{try{const o=await unpackB(code);if(!o||!o.srs)throw 0;let n=0;
       for(const k in o.srs){const r=o.srs[k],m=st.srs[k];if(!IDX[k]||!Array.isArray(r))continue;if(!m||r[3]>m[3]||(r[3]==m[3]&&r[0]>m[0])){st.srs[k]=r;n++}}
       if(o.set)st.set={...st.set,...o.set};saveLocal();LVS.forEach(l=>touch('p'+l));touch('meta');ses=null;
