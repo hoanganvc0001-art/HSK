@@ -194,7 +194,11 @@ select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radiu
 .dz-res.ok h3{color:var(--ok)}.dz-res.bad h3{color:var(--bad)}
 .dz-line{font-size:22px;line-height:1.6;word-break:break-all}
 .dz-line .x{color:var(--bad);text-decoration:line-through;background:color-mix(in srgb,var(--bad) 12%,transparent);border-radius:4px}
-.dz-line .m{color:var(--ok);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.dz-line .m{color:var(--bad);font-weight:700;text-decoration:underline;text-underline-offset:4px;background:color-mix(in srgb,var(--bad) 12%,transparent);border-radius:4px}
+.dz-gl{margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
+.dz-gl .r{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}
+.dz-gl .r:last-child{border-bottom:0}
+.dz-gl .r b{font-size:20px;font-weight:500}.dz-gl .r span{font-size:14px}.dz-gl .r i{font-style:normal;font-size:15px}
 .dz-lab{font-size:13px;color:var(--mute);margin-top:8px}
 .dz-ai{margin-top:10px;font-size:15px;padding:10px 12px;border-radius:12px;background:var(--soft)}
 .dz-sum li{display:block}
@@ -697,7 +701,7 @@ function t2s(){if(T2S)return T2S;T2S={};for(const w of W){if(!w.t||w.t==w.s)cont
 function dNorm(s){const m=t2s();return [...(s||'').normalize('NFKC')].map(c=>m[c]||c).join('').replace(/[\s，。？！、；：,.?!;:"“”'‘’《》〈〉（）()\[\]【】…—\-·~～]/g,'')}
 function dPool(l){const o=[];
   if(l<=4&&EX){const L=lessonsOf(l);L.forEach((ws,li)=>{for(const w of ws){const e=EX[w.s];if(e)o.push({id:'w:'+w.s,zh:e[0],py:e[1],vi:e[2],key:w.s,li,src:'w'})}})}
-  for(const L of LES.filter(x=>x.l==l))L.ex.forEach((e,i)=>o.push({id:'g:'+L.id+':'+i,zh:e.w.map(t=>t[0]).join(''),py:e.w.filter(t=>t[2]).map(t=>t[2]).join(' '),vi:e.vi,gram:L.t,src:'g'}));
+  for(const L of LES.filter(x=>x.l==l))L.ex.forEach((e,i)=>o.push({id:'g:'+L.id+':'+i,zh:e.w.map(t=>t[0]).join(''),py:e.w.filter(t=>t[2]).map(t=>t[2]).join(' '),vi:e.vi,gram:L.t,src:'g',w:e.w}));
   return o}
 function dSel(){const all=dPool(st.lv),tr=st.tr||{};
   if(dcfg.src=='lesson')return all.filter(x=>x.src=='w'&&x.li==dcfg.lesson);
@@ -733,6 +737,13 @@ Câu của học viên có diễn đạt đúng nghĩa câu tiếng Việt, đú
 Chỉ trả về JSON: {"ok": true hoặc false, "note": "giải thích bằng tiếng Việt, tối đa 2 câu, nêu rõ chữ sai và cách sửa nếu có"}`);
     const j=parseJSON(t);dz.ai=j?{ok:!!j.ok,note:String(j.note||'')}:{err:1}}catch(e){dz.ai={err:1}}
   renderDich()}
+function dGloss(it){let rows=[];
+  if(it.w)rows=it.w.filter(t=>HANRE.test(t[0])).map(t=>[stripP(t[0]),t[2],t[1]]);
+  else{const z=[...it.zh];let i=0;while(i<z.length){if(!HANRE.test(z[i])){i++;continue}let k=Math.min(4,z.length-i),w=null;
+      for(;k>0;k--){const c=z.slice(i,i+k).join('');if(IDX[c]){w=IDX[c];break}}
+      if(w){rows.push([w.s,w.f[0][0],meanMain(w)]);i+=w.s.length}else{rows.push([z[i],'','–']);i++}}}
+  const seen=new Set();rows=rows.filter(r=>!seen.has(r[0])&&seen.add(r[0]));
+  return `<div class="dz-gl"><div class="dz-lab" style="margin-top:0">Nghĩa các từ trong câu</div>${rows.map(r=>`<div class="r"><b class="hz">${esc(r[0])}</b><span>${r[1]?pyHtml(r[1]):''}</span><i>${esc(r[2])}</i></div>`).join('')}</div>`}
 window.__dz=()=>dz;window.__st=()=>st;
 function dLine(arr,cls){return arr.map(([c,f])=>f?`<span class="${cls}">${esc(c)}</span>`:esc(c)).join('')}
 function renderDich(){const box=$('#dzBox');
@@ -759,9 +770,10 @@ function renderDich(){const box=$('#dzBox');
   let res='';
   if(r){const ai=dz.ai;
     res=`<div class="dz-res ${r.kind}" aria-live="polite"><h3>${r.ok?(r.acc?'Đã tính là đúng':'Chính xác!'):r.kind=='near'?'Gần đúng':'Chưa đúng'}</h3>
-    ${!r.ok||r.acc?`<div class="dz-lab">Câu của bạn${r.ok?'':' (chữ gạch đỏ = thừa hoặc sai)'}</div><div class="dz-line hz">${r.ok?esc(dz.val):dLine(r.d.A,'x')}</div>`:''}
-    <div class="dz-lab">Đáp án mẫu${r.ok?'':' (chữ xanh gạch chân = bạn thiếu hoặc viết khác)'}</div><div class="dz-line hz">${r.ok?esc(it.zh):dLine(r.d.B,'m')}</div>
+    ${!r.ok||r.acc?`<div class="dz-lab">Câu của bạn${r.ok?'':' (chữ đỏ gạch ngang = sai hoặc thừa)'}</div><div class="dz-line hz">${r.ok?esc(dz.val):dLine(r.d.A,'x')}</div>`:''}
+    <div class="dz-lab">Đáp án mẫu${r.ok?'':' (chữ đỏ gạch chân = chỗ bạn sai hoặc thiếu)'}</div><div class="dz-line hz">${r.ok?esc(it.zh):dLine(r.d.B,'m')}</div>
     <div class="muted" style="margin-top:4px">${pyHtml(it.py)} <button class="spk" data-say="${esc(it.zh)}" aria-label="Nghe đáp án" style="width:40px;height:40px;vertical-align:middle">${SPK}</button></div>
+    ${dGloss(it)}
     ${!r.ok?`<p class="small muted" style="margin:8px 0 0">Một câu tiếng Việt có thể dịch nhiều cách. Nếu chắc câu của bạn cũng đúng, bấm "Câu tôi cũng đúng" – lần sau app sẽ chấp nhận cách viết này.</p>`:''}
     ${ai?`<div class="dz-ai">${ai.wait?'Claude đang chấm…':ai.err?'Không nhờ Claude chấm được lúc này.':`<b>Claude:</b> ${ai.ok?'<b style="color:var(--ok)">Câu của bạn đúng.</b> ':'<b style="color:var(--bad)">Câu của bạn chưa đúng.</b> '}${esc(ai.note)} <br><span class="small muted">(Thông tin không rõ ràng) - Kết quả do AI suy luận</span>`}</div>`:''}
     </div>
