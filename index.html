@@ -414,7 +414,16 @@ fetch('audio_index.json').then(r=>r.json()).then(j=>{AIDX=j}).catch(()=>{});
 function getPack(n){if(!PACK.has(n))PACK.set(n,fetch('a/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.blob()}).catch(e=>{PACK.delete(n);throw e}));return PACK.get(n)}
 function prefetch(ws){if(!AIDX)return;const seen=new Set();for(const w of ws){const e=AIDX[w];if(e&&!seen.has(e[0])){seen.add(e[0]);getPack(e[0]).catch(()=>{})}}}
 let curURL=null;
-async function say(t){const e=AIDX&&AIDX[t];if(!e){speak(t);return}
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1);
+function segAudio(t){const z=[...t].filter(c=>HANRE.test(c)),o=[];let i=0;while(i<z.length){let k=Math.min(4,z.length-i),hit=null;for(;k>0;k--){const c=z.slice(i,i+k).join('');if(AIDX[c]){hit=c;break}}if(hit){o.push(hit);i+=[...hit].length}else i++}return o}
+let chainId=0;
+function playClip(w){return new Promise(async res=>{let done=false;const f=()=>{if(!done){done=true;res()}};const e=AIDX[w];
+  try{const blob=await getPack(e[0]);const part=blob.slice(e[1],e[1]+e[2],'audio/mpeg');if(curURL)URL.revokeObjectURL(curURL);curURL=URL.createObjectURL(part);
+    AUD.pause();AUD.src=curURL;AUD.playbackRate=(+st.set.rate||1)<0.7?0.75:1;AUD.onended=f;AUD.onerror=f;setTimeout(f,4000);await AUD.play()}catch(x){f()}})}
+async function sayChain(t){const id=++chainId;try{speechSynthesis.cancel()}catch(x){}const ws=segAudio(t);if(!ws.length){speak(t);return}
+  prefetch(ws);for(const w of ws){if(id!=chainId)return;await playClip(w)}}
+const useChain=()=>AIDX&&(st.set.sv?st.set.sv=='mp3':IOS);
+async function say(t){const e=AIDX&&AIDX[t];chainId++;if(!e){if(useChain()&&[...t].length>1)return sayChain(t);speak(t);return}
   try{const blob=await getPack(e[0]);const part=blob.slice(e[1],e[1]+e[2],'audio/mpeg');
     try{speechSynthesis.cancel()}catch(x){}
     if(curURL)URL.revokeObjectURL(curURL);curURL=URL.createObjectURL(part);
@@ -463,6 +472,7 @@ function openSettings(){
   <div class="set">
     <label>Hiển thị nghĩa<select id="oLang">${o('both','Tiếng Việt + Anh',st.set.lang)}${o('vi','Chỉ tiếng Việt',st.set.lang)}${o('en','Chỉ tiếng Anh',st.set.lang)}</select></label>
     <label>Tự đọc khi lật thẻ<select id="oAuto">${o(1,'Bật',st.set.auto?1:0)}${o(0,'Tắt',st.set.auto?1:0)}</select></label>
+    <label>Giọng đọc câu<select id="oSv"><option value="mp3" ${useChain()?'selected':''}>Ghép giọng chuẩn từng từ (nghe được cả khi tắt chuông)</option><option value="tts" ${useChain()?'':'selected'}>Giọng máy đọc liền mạch (iPhone phải bật chuông)</option></select></label>
     <label>Tốc độ đọc<select id="oRate">${o(0.6,'Chậm',st.set.rate)}${o(0.8,'Vừa (giọng máy)',st.set.rate)}${o(1,'Bình thường',st.set.rate)}</select></label>
   </div>
   <h3 class="sec">Sao lưu / khôi phục tiến độ</h3>
@@ -473,7 +483,7 @@ function openSettings(){
   <h3 class="sec">Tiến độ các cấp</h3>${LVS.map(x=>{const t=lvStats(x);return`<div class="lvrow"><b>${LN(x)}</b><div class="bar"><i style="width:${t.learned/t.total*100}%"></i></div><span class="muted">${t.learned}/${t.total}</span></div>`}).join('')}
   <p class="small muted" style="margin-top:16px">${esc(VOICE?`Giọng đọc: ${VOICE.name}.`:'Chưa tìm thấy giọng đọc tiếng Trung trên thiết bị. Nếu không nghe được, hãy cài giọng "Tiếng Trung (Trung Quốc)" trong cài đặt chuyển văn bản thành giọng nói của máy.')}</p>
   <p class="small muted">Dữ liệu: danh sách từ HSK 3.0 (2021) từ dự án mở complete-hsk-vocabulary; nghĩa tiếng Anh theo CC-CEDICT; nghĩa tiếng Việt theo từ điển CVDICT (dịch máy, đã rà soát một phần). Câu ví dụ HSK 1–4 do AI soạn, pinyin tạo tự động. Ngữ pháp theo đề cương chính thức HSK 3.0 (GF0025-2021).</p>`);
-  [['#oLang','lang',v=>v],['#oAuto','auto',v=>+v],['#oRate','rate',v=>+v]].forEach(([id,k,fn])=>$(id).addEventListener('change',e=>{st.set[k]=fn(e.target.value);touch('meta')}));
+  [['#oLang','lang',v=>v],['#oAuto','auto',v=>+v],['#oRate','rate',v=>+v],['#oSv','sv',v=>v]].forEach(([id,k,fn])=>$(id).addEventListener('change',e=>{st.set[k]=fn(e.target.value);touch('meta')}));
 }
 $('#gear').onclick=()=>{openSettings();wireBackup()};
 async function packB(obj){const txt=JSON.stringify(obj);
@@ -885,7 +895,7 @@ function spListen(key,zh,py,rerender){
     let best=null;for(const a of alts){const r=spScore(zh,py,a);if(!best||r.pct>best.pct)best=r}
     spRes[key]=best;st.sp=st.sp||{};if(!st.sp[key]||best.pct>st.sp[key]){st.sp[key]=best.pct;touch('meta')}rerender()};
   try{rec.start()}catch(e){spRes[key]={err:'Không bật được micro: '+e.message};spRec=null;spOn=null;rerender()}}
-function speakWait(t){return new Promise(res=>{if(!('speechSynthesis' in window))return res();
+function speakWait(t){if(useChain())return sayChain(t);return new Promise(res=>{if(!('speechSynthesis' in window))return res();
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';if(VOICE)u.voice=VOICE;u.rate=+st.set.rate||.8;let done=false;const f=()=>{if(!done){done=true;res()}};u.onend=f;u.onerror=f;setTimeout(f,1500+t.length*450);speechSynthesis.speak(u)}catch(e){res()}})}
 function lineHtml(key,sp,zh,py,vi,me){return`<div class="sp-line ${me?'me':''}">${sp?`<span class="who">${esc(sp)}</span>`:'<span></span>'}<div>
   <div class="sp-zh hz">${esc(zh)}</div>${spShow.py&&py?`<div class="sp-py">${pyHtml(py)}</div>`:''}${spShow.vi&&vi?`<div class="sp-vi">${esc(vi)}</div>`:''}
@@ -956,7 +966,7 @@ function renderNoi(){const box=$('#spBox');
     const t={id:Date.now().toString(36),t:$('#spTitle').value.trim()||('Đoạn '+(st.my.length+1)),x:x.slice(0,40)};st.my.unshift(t);if(st.my.length>30)st.my.length=30;touch('meta');spMy=0;rer();window.scrollTo(0,0)};
   box.querySelectorAll('[data-my]').forEach(b=>b.onclick=()=>{spMy=+b.dataset.my;rer();window.scrollTo(0,0)});
   box.querySelectorAll('[data-spm]').forEach(b=>b.onclick=()=>{spMode=b.dataset.spm;rer()})}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-sp-say]');if(!b)return;spPlay++;const z=b.dataset.spSay;if(AIDX&&AIDX[z])say(z);else speak(z)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sp-say]');if(!b)return;spPlay++;say(b.dataset.spSay)});
 
 /* ---------- điều hướng ---------- */
 let view='tu-vung';
