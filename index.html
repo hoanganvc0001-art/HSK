@@ -737,12 +737,14 @@ Câu của học viên có diễn đạt đúng nghĩa câu tiếng Việt, đú
 Chỉ trả về JSON: {"ok": true hoặc false, "note": "giải thích bằng tiếng Việt, tối đa 2 câu, nêu rõ chữ sai và cách sửa nếu có"}`);
     const j=parseJSON(t);dz.ai=j?{ok:!!j.ok,note:String(j.note||'')}:{err:1}}catch(e){dz.ai={err:1}}
   renderDich()}
-function dGloss(it){let rows=[];
+function dWords(it){let rows=[];
   if(it.w)rows=it.w.filter(t=>HANRE.test(t[0])).map(t=>[stripP(t[0]),t[2],t[1]]);
   else{const z=[...it.zh];let i=0;while(i<z.length){if(!HANRE.test(z[i])){i++;continue}let k=Math.min(4,z.length-i),w=null;
       for(;k>0;k--){const c=z.slice(i,i+k).join('');if(IDX[c]){w=IDX[c];break}}
       if(w){rows.push([w.s,w.f[0][0],meanMain(w)]);i+=w.s.length}else{rows.push([z[i],'','–']);i++}}}
-  const seen=new Set();rows=rows.filter(r=>!seen.has(r[0])&&seen.add(r[0]));
+  const seen=new Set();return rows.filter(r=>!seen.has(r[0])&&seen.add(r[0]))}
+const glRows=rows=>rows.map(r=>`<div class="r"><b class="hz">${esc(r[0])}</b><span>${r[1]?pyHtml(r[1]):''}</span><i>${esc(r[2])}</i></div>`).join('');
+function dGloss(it){const rows=dWords(it);
   return `<div class="dz-gl"><div class="dz-lab" style="margin-top:0">Nghĩa các từ trong câu</div>${rows.map(r=>`<div class="r"><b class="hz">${esc(r[0])}</b><span>${r[1]?pyHtml(r[1]):''}</span><i>${esc(r[2])}</i></div>`).join('')}</div>`}
 window.__dz=()=>dz;window.__st=()=>st;
 function dLine(arr,cls){return arr.map(([c,f])=>f?`<span class="${cls}">${esc(c)}</span>`:esc(c)).join('')}
@@ -766,7 +768,8 @@ function renderDich(){const box=$('#dzBox');
     <div class="btns"><button class="btn pri" id="dAgain">Luyện tiếp</button><button class="btn" id="dCfg">Đổi nguồn câu</button></div>`;
     $('#dAgain').onclick=()=>{if(dStart())renderDich()};$('#dCfg').onclick=()=>{dz=null;renderDich()};return}
   const it=dz.q[dz.i],r=dz.res,n=dz.q.length,w=it.key&&IDX[it.key];
-  const hint=[w?`Từ chính: <span class="hz" style="font-size:19px">${esc(w.s)}</span> ${pyHtml(w.f[0][0])} – ${esc(meanMain(w))}`:`Cấu trúc: ${esc(it.gram)}`,`Pinyin cả câu: ${pyHtml(it.py)}`,`Số chữ Hán: ${[...dNorm(it.zh)].length}`];
+  if(!dz.hw)dz.hw=shuffle(dWords(it).filter(x=>x[2]!='–'||x[0].length>0));
+  const hint=[`<div class="dz-lab" style="margin-top:0">Từ vựng cần dùng (đã xáo thứ tự)</div><div class="dz-gl" style="margin-top:4px;border-top:0;padding-top:0">${glRows(dz.hw)}</div>${it.gram?`<div class="small" style="margin-top:6px">Cấu trúc: ${esc(it.gram)}</div>`:''}`,`<div class="dz-lab">Pinyin cả câu</div>${pyHtml(it.py)}`];
   let res='';
   if(r){const ai=dz.ai;
     res=`<div class="dz-res ${r.kind}" aria-live="polite"><h3>${r.ok?(r.acc?'Đã tính là đúng':'Chính xác!'):r.kind=='near'?'Gần đúng':'Chưa đúng'}</h3>
@@ -774,21 +777,20 @@ function renderDich(){const box=$('#dzBox');
     <div class="dz-lab">Đáp án mẫu${r.ok?'':' (chữ đỏ gạch chân = chỗ bạn sai hoặc thiếu)'}</div><div class="dz-line hz">${r.ok?esc(it.zh):dLine(r.d.B,'m')}</div>
     <div class="muted" style="margin-top:4px">${pyHtml(it.py)} <button class="spk" data-say="${esc(it.zh)}" aria-label="Nghe đáp án" style="width:40px;height:40px;vertical-align:middle">${SPK}</button></div>
     ${dGloss(it)}
-    ${!r.ok?`<p class="small muted" style="margin:8px 0 0">Một câu tiếng Việt có thể dịch nhiều cách. Nếu chắc câu của bạn cũng đúng, bấm "Câu tôi cũng đúng" – lần sau app sẽ chấp nhận cách viết này.</p>`:''}
     ${ai?`<div class="dz-ai">${ai.wait?'Claude đang chấm…':ai.err?'Không nhờ Claude chấm được lúc này.':`<b>Claude:</b> ${ai.ok?'<b style="color:var(--ok)">Câu của bạn đúng.</b> ':'<b style="color:var(--bad)">Câu của bạn chưa đúng.</b> '}${esc(ai.note)} <br><span class="small muted">(Thông tin không rõ ràng) - Kết quả do AI suy luận</span>`}</div>`:''}
     </div>
-    <div class="btns" style="margin-top:12px">${!r.ok&&dz.val!='—'?`<button class="btn" id="dAcc">Câu tôi cũng đúng</button>`:''}${!r.ok&&window.claude&&!ai?`<button class="btn" id="dAI">Nhờ Claude chấm</button>`:''}<button class="btn pri" id="dNext">${dz.i+1<n?'Câu tiếp theo':'Xem kết quả'}</button></div>`}
+    <div class="btns" style="margin-top:12px">${!r.ok&&window.claude&&!ai?`<button class="btn" id="dAI">Nhờ Claude chấm</button>`:''}<button class="btn pri" id="dNext">${dz.i+1<n?'Câu tiếp theo':'Xem kết quả'}</button></div>`}
   box.innerHTML=`<div class="sesTop"><span><b>Dịch sang tiếng Trung</b></span><span class="muted">${dz.i+1}/${n} · đúng ${dz.ok}</span></div><div class="bar" style="margin-bottom:12px"><i style="width:${dz.i/n*100}%"></i></div>
   <div class="card" style="min-height:0;cursor:default;user-select:text;padding:18px 14px"><div class="dz-vi">${esc(it.vi)}</div><div class="dz-tag">${it.src=='g'?'Câu ngữ pháp':'Câu ví dụ từ vựng'}${dz.again.has(it.id)&&!r?' · làm lại':''}</div></div>
   <div style="margin-top:12px"><input id="dzIn" class="dz-in hz" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Gõ chữ Hán ở đây" value="${esc(r?dz.val:'')}" ${r?'readonly':''}></div>
-  ${!r&&dz.hint?`<div class="dz-hint">${hint.slice(0,dz.hint).map(h=>`<div>${h}</div>`).join('')}</div>`:''}
-  ${!r?`<div class="btns" style="margin-top:12px"><button class="btn" id="dHint" ${dz.hint>=3?'disabled':''}>${dz.hint?'Gợi ý thêm':'Gợi ý'}</button><button class="btn" id="dShow">Xem đáp án</button><button class="btn pri" id="dChk" style="grid-column:1/-1">Kiểm tra</button></div>`:res}`;
+  ${!r&&dz.hint?`<div class="dz-hint">${hint.slice(0,dz.hint).map(h=>`<div style="margin-bottom:4px">${h}</div>`).join('')}</div>`:''}
+  ${!r?`<div class="btns" style="margin-top:12px"><button class="btn" id="dHint" ${dz.hint>=2?'disabled':''}>${dz.hint?'Gợi ý pinyin':'Gợi ý từ vựng'}</button><button class="btn" id="dShow">Xem đáp án</button><button class="btn pri" id="dChk" style="grid-column:1/-1">Kiểm tra</button></div>`:res}`;
   const inp=$('#dzIn');
   if(!r){inp.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing&&e.keyCode!=229){e.preventDefault();dCheck()}});
     $('#dChk').onclick=dCheck;$('#dHint').onclick=()=>{dz.val=inp.value;dz.hint++;renderDich();const i2=$('#dzIn');i2.value=dz.val};
-    $('#dShow').onclick=()=>{dz.hint=3;if(!inp.value.trim())inp.value='—';dCheck()}}
-  else{$('#dNext').onclick=()=>{dz.i++;dz.res=null;dz.hint=0;dz.val='';dz.ai=null;renderDich();window.scrollTo(0,0)};
-    $('#dAcc')&&($('#dAcc').onclick=dAccept);$('#dAI')&&($('#dAI').onclick=dAskAI)}}
+    $('#dShow').onclick=()=>{dz.hint=2;if(!inp.value.trim())inp.value='—';dCheck()}}
+  else{$('#dNext').onclick=()=>{dz.i++;dz.res=null;dz.hint=0;dz.hw=null;dz.val='';dz.ai=null;renderDich();window.scrollTo(0,0)};
+$('#dAI')&&($('#dAI').onclick=dAskAI)}}
 
 /* ---------- điều hướng ---------- */
 let view='tu-vung';
